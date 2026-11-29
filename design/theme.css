@@ -1,0 +1,40 @@
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("assets/fonts/BricolageGrotesque.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("assets/fonts/SourceSans3.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #f7f4eb;
+  --surface: #fffef9;
+  --forest: #18352b;
+  --ink: #152820;
+  --muted: #4e6358;
+  --lime: #dcf47a;
+  --accent: #427052;
+  --line: #c7d0c4;
+  --scale: #245846;
+  --change: #805208;
+  --stop: #9a3e32;
+  --display: "Bricolage Grotesque", Georgia, serif;
+  --body: "Source Sans 3", Arial, sans-serif;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+}

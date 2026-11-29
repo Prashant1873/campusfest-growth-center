@@ -1,0 +1,182 @@
+{% extends "layout.html" %}
+{% block title %}Performance{% endblock %}
+{% block content %}
+  {% set data = snapshot.funnel %}
+  {% set target = snapshot.target %}
+  {% set campaign = snapshot.selected_campaign %}
+    <section id="overview" aria-labelledby="page-title">
+      <header class="page-header">
+        <div>
+          <p class="event-name">{{ snapshot.name }}</p>
+          <h1 id="page-title">Attendance performance</h1>
+          <p class="page-context">{{ campaign.name if campaign else 'All campaigns' }} · As of <time datetime="{{ snapshot.as_of }}">{{ snapshot.as_of|display_day }}</time></p>
+        </div>
+        <div class="mode-select" role="group" aria-label="Data mode">
+          {% for mode, label in [('replay', 'Historical replay'), ('scenario', 'Scenario')] %}
+            <a href="{{ url_for('performance').include_query_params(mode=mode, as_of=snapshot.as_of, campaign_id=campaign.id if campaign else '', show_up_percent=filters.show_up_percent, walk_ins=filters.walk_ins) }}" {% if mode == snapshot.mode %}aria-current="true"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </div>
+      </header>
+      <form class="filters" method="get" action="{{ url_for('performance') }}">
+        <div class="field">
+          <label for="as-of">Snapshot date</label>
+          <input id="as-of" name="as_of" type="date" value="{{ snapshot.as_of }}" min="{{ snapshot.history_start }}" max="{{ snapshot.history_end }}" required>
+        </div>
+        <div class="field field-campaign">
+          <label for="campaign-filter">Campaign</label>
+          <select id="campaign-filter" name="campaign_id">
+            <option value="">All campaigns</option>
+            {% for item in snapshot.campaigns|sort(attribute='name') %}
+              <option value="{{ item.id }}" {% if campaign and item.id == campaign.id %}selected{% endif %}>{{ item.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <input name="show_up_percent" value="{{ filters.show_up_percent }}" type="hidden">
+        <input name="walk_ins" value="{{ filters.walk_ins }}" type="hidden">
+        <input name="mode" value="{{ snapshot.mode }}" type="hidden">
+        <button type="submit">Apply filters</button>
+        <div class="presets" aria-label="Event snapshot shortcuts">
+          {% for label, day in day_presets if snapshot.history_start <= day <= snapshot.history_end %}
+            <a href="{{ url_for('performance').include_query_params(as_of=day, mode=snapshot.mode, campaign_id=campaign.id if campaign else '', show_up_percent=filters.show_up_percent, walk_ins=filters.walk_ins) }}" {% if day == snapshot.as_of %}aria-current="date"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </div>
+      </form>
+      {% if filter_error %}<p class="notice" role="alert">{{ filter_error }} Showing the final snapshot.</p>{% endif %}
+
+      <div class="overview-grid">
+        <article class="hero" aria-labelledby="attendance-title">
+          <div class="hero-title"><h2 id="attendance-title">Verified attendees</h2><span>{{ 'First-touch cohort' if campaign else 'Event total' }}</span></div>
+          <div class="hero-value" id="attendance-count">{{ data.visitors|number }}</div>
+          {% if not campaign and target %}
+            <div class="goal-label"><span>of {{ target.visitors|number }} target</span><strong>{{ attainment|percent }}</strong></div>
+            {% if target.visitors %}<div class="goal-track" role="progressbar" aria-label="Attendance goal attained" aria-valuenow="{{ progress|round|int }}"><span style="--progress: {{ progress }}%"></span></div>{% endif %}
+            <p class="hero-foot">{% if goal_gap %}{{ goal_gap|number }} short of goal{% else %}Goal reached{% endif %} <span>·</span> {{ data.walk_ins|number }} walk-ins included</p>
+          {% else %}
+            <p class="hero-foot">{{ data.registered_visitors|number }} registered visitors · {{ show_up_rate|percent }} registered show-up</p>
+          {% endif %}
+        </article>
+
+        <div class="summary" aria-label="Acquisition and spend highlights">
+          <article class="summary-row">
+            <div><h2>Identified external people</h2><p>{% if not campaign and target %}{{ target.identified_people|number }} target{% else %}First-touch cohort{% endif %}</p></div>
+            <strong>{{ data.identified|number }}</strong>
+          </article>
+          <article class="summary-row">
+            <div><h2>External registrants</h2><p>{% if not campaign and target %}{{ target.registrants|number }} target · {% endif %}{{ data.confirmed_people|number }} confirmed</p></div>
+            <strong>{{ data.registrants|number }}</strong>
+          </article>
+          <article class="summary-row">
+            <div><h2>Net marketing spend</h2><p>{% if not campaign and target %}{{ snapshot.remaining_budget|money }} of {{ target.budget|money }} budget remaining{% else %}Net posted activity{% endif %}</p></div>
+            <strong>{{ snapshot.activity.net_spend|money }}</strong>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <div class="analysis-grid" id="acquisition">
+      <section class="panel" aria-labelledby="funnel-title">
+        <header class="panel-header"><h2 id="funnel-title">Acquisition funnel</h2><p>Distinct external people at each stage.</p></header>
+        <ol class="funnel">
+          {% for label, count, width in funnel_stages %}
+            <li>
+              <div><span>{{ label }}</span><strong>{{ count|number }}</strong></div>
+              <div class="stage-track" aria-hidden="true"><span style="--stage: {{ width }}%"></span></div>
+            </li>
+          {% endfor %}
+        </ol>
+        <div class="metric-foot"><span>Registered show-up</span><strong>{{ show_up_rate|percent }}</strong></div>
+      </section>
+
+      <section class="panel" aria-labelledby="attendance-days-title">
+        {% if snapshot.forecast %}
+          <header class="panel-header"><h2 id="attendance-days-title">Attendance projection</h2><p>Based on confirmed people as of the selected date.</p></header>
+          <div class="projection"><strong>{{ snapshot.forecast.projected_visitors|number }}</strong><span>projected visitors</span></div>
+          <p class="calculation">{{ snapshot.forecast.confirmed_people|number }} confirmed × {{ snapshot.forecast.assumed_show_up|percent }}{% if not campaign %} + {{ snapshot.forecast.assumed_walk_ins|number }} walk-ins{% endif %}</p>
+          <form class="projection-form" method="get" action="{{ url_for('performance') }}#acquisition">
+            <input type="hidden" name="as_of" value="{{ snapshot.as_of }}">
+            <input type="hidden" name="mode" value="{{ snapshot.mode }}">
+            <input type="hidden" name="campaign_id" value="{{ campaign.id if campaign else '' }}">
+            <div class="field"><label for="show-up">Assumed show-up (%)</label><input id="show-up" name="show_up_percent" type="number" min="0" max="100" step="0.1" value="{{ filters.show_up_percent }}" required></div>
+            {% if not campaign %}<div class="field"><label for="walk-ins">Assumed walk-ins</label><input id="walk-ins" name="walk_ins" type="number" min="0" max="100000" value="{{ filters.walk_ins }}" required></div>{% endif %}
+            <button class="secondary" type="submit">Recalculate</button>
+          </form>
+        {% else %}
+          <header class="panel-header"><h2 id="attendance-days-title">Festival attendance</h2><p>First visits and returning visitors by day.</p></header>
+          {% if snapshot.attendance %}
+            {% set largest_day = snapshot.attendance|map(attribute='daily_visitors')|max %}
+            <ul class="attendance-days">
+              {% for item in snapshot.attendance %}
+                {% set returning = item.daily_visitors - item.first_time_visitors %}
+                <li>
+                  <div class="daily-label"><time datetime="{{ item.day }}">{{ item.day|display_day }}</time><strong>{{ item.daily_visitors|number }}</strong></div>
+                  <div class="attendance-track" aria-hidden="true"><span style="--first: {{ 100 * item.first_time_visitors / largest_day }}%"></span><span style="--returning: {{ 100 * returning / largest_day }}%"></span></div>
+                  <p>{{ item.first_time_visitors|number }} first visits · {{ returning|number }} returning</p>
+                </li>
+              {% endfor %}
+            </ul>
+            <div class="metric-foot"><span>Unique across festival days</span><strong>{{ data.visitors|number }}</strong></div>
+          {% else %}
+            <p class="empty">No verified attendees in this view.</p>
+          {% endif %}
+        {% endif %}
+      </section>
+    </div>
+
+    <section class="panel comparison" id="campaigns" aria-labelledby="campaign-title">
+      <header class="panel-header"><h2 id="campaign-title">Campaign comparison</h2><p>First-touch cohorts, ranked by verified attendees. Select a campaign to view its funnel.</p></header>
+      {% if strongest and weakest and strongest.id != weakest.id and data.visitors %}
+        <div class="insight"><span aria-hidden="true"></span><p><strong>{{ strongest.name }}</strong> led registered show-up at {{ strongest.show_up_rate|percent }}. <strong>{{ weakest.name }}</strong> recorded {{ weakest.show_up_rate|percent }} from {{ weakest.funnel.registrants|number }} registrants.</p></div>
+      {% endif %}
+      {% if snapshot.campaigns %}
+        <p class="table-hint">Scroll across for show-up rates and spend.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Campaign comparison table">
+          <table>
+            <thead><tr><th scope="col">Campaign</th><th scope="col">Identified</th><th scope="col">Registrants</th><th scope="col">Visitors</th><th scope="col">Show-up</th><th scope="col">Net spend</th><th scope="col">Cost / visitor</th></tr></thead>
+            <tbody>
+              {% for item in snapshot.campaigns %}
+                <tr {% if campaign and campaign.id == item.id %}class="selected"{% endif %}>
+                  <th scope="row"><a href="{{ url_for('performance').include_query_params(as_of=snapshot.as_of, mode=snapshot.mode, campaign_id=item.id, show_up_percent=filters.show_up_percent, walk_ins=filters.walk_ins) }}">{{ item.name }}</a><small>{{ item.owner }}</small></th>
+                  <td>{{ item.funnel.identified|number }}</td><td>{{ item.funnel.registrants|number }}</td><td>{{ item.funnel.visitors|number }}</td>
+                  <td>{{ item.show_up_rate|percent }}</td><td>{{ item.activity.net_spend|money }}</td><td>{{ item.cost_per_visitor|money(2) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}<p class="empty">No campaigns had been created by this date.</p>{% endif %}
+    </section>
+
+    <div class="analysis-grid supplementary">
+      <section class="panel" aria-labelledby="registration-title">
+        <header class="panel-header"><h2 id="registration-title">Registration status</h2><p>Latest eligible status for each registration.</p></header>
+        <dl class="details-list">
+          <div><dt>Confirmed</dt><dd>{{ data.confirmed|number }}</dd></div>
+          <div><dt>Waitlisted</dt><dd>{{ data.waitlisted|number }}</dd></div>
+          <div><dt>Cancelled</dt><dd>{{ data.cancelled|number }}</dd></div>
+          <div><dt>Interested</dt><dd>{{ data.interested|number }}</dd></div>
+        </dl>
+      </section>
+      <section class="panel" aria-labelledby="activity-title">
+        <header class="panel-header"><h2 id="activity-title">Platform activity</h2><p>Reported events and sessions. People may appear multiple times.</p></header>
+        <dl class="details-list">
+          <div><dt>Impressions</dt><dd>{{ snapshot.activity.impressions|number }}</dd></div>
+          <div><dt>Clicks</dt><dd>{{ snapshot.activity.clicks|number }}</dd></div>
+          <div><dt>Landing sessions</dt><dd>{{ snapshot.activity.sessions|number }}</dd></div>
+          <div><dt>Platform form starts</dt><dd>{{ snapshot.activity.platform_form_starts|number }}</dd></div>
+        </dl>
+      </section>
+    </div>
+
+    <section class="sources" id="sources" aria-labelledby="sources-title">
+      <h2 id="sources-title">Data and definitions</h2>
+      <p>Attendee Dataset.xlsx · Synthetic CampusFest 2025 records · End-of-day cutoffs in {{ snapshot.timezone }}.</p>
+      <details><summary>How these metrics are calculated</summary>
+        <dl>
+          <div><dt>Verified attendees</dt><dd>External people with a verified admission during the festival. Repeat visits count once in the event total. Sources: Check-ins and People.</dd></div>
+          <div><dt>Campaign show-up</dt><dd>Verified registered visitors divided by external registrants in the same first-touch cohort. This is an observed conversion rate. Sources: People, Registrations and Check-ins.</dd></div>
+          <div><dt>Spend and targets</dt><dd>Net spend includes posted credits. The event uses the latest eligible target plan{% if target %}, {{ target.label }} from {{ target.effective_date|display_day }}{% endif %}. Sources: Daily Marketing and Targets.</dd></div>
+        </dl>
+      </details>
+      <a href="{{ url_for('metrics').include_query_params(as_of=snapshot.as_of, mode=snapshot.mode, campaign_id=campaign.id if campaign else '', show_up_percent=filters.show_up_percent, walk_ins=filters.walk_ins) }}">View metrics JSON</a>
+    </section>
+{% endblock %}

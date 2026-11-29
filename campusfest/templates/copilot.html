@@ -1,0 +1,26 @@
+<dialog id="copilot-dialog" aria-labelledby="copilot-title" data-chat="{{ url_for('chat') }}" data-tasks="{{ url_for('add_task') }}"
+  data-csrf="{{ csrf }}" data-mode="{{ snapshot.mode }}" data-as-of="{{ snapshot.as_of }}"
+  data-campaign="{{ snapshot.selected_campaign.id if snapshot.selected_campaign else '' }}"
+  data-show-up="{{ filters.show_up_percent if filters is defined else 77 }}" data-walk-ins="{{ filters.walk_ins if filters is defined else 100 }}">
+  <header class="copilot-header">
+    <div><h2 id="copilot-title">Growth copilot</h2><p>{{ 'Scenario' if snapshot.mode == 'scenario' else 'Historical replay' }} · {{ snapshot.as_of|display_day }}{% if snapshot.selected_campaign %} · {{ snapshot.selected_campaign.name }}{% endif %}{% if provider_name %} · {{ provider_name }}{% endif %}</p></div>
+    <form method="dialog"><button class="icon-button" aria-label="Close copilot">×</button></form>
+  </header>
+  {% if provider_name %}
+    <div class="copilot-body" id="copilot-body" role="log" aria-label="Copilot conversation" aria-live="polite">
+      <div class="chat-intro">
+        <p>Ask about campaign performance, compare dates, or draft a task from your findings.</p>
+        <button type="button" class="prompt" data-prompt="Compare Paid Social and College Partnerships on registered show-up.">Compare campaign show-up</button>
+        <button type="button" class="prompt" data-prompt="What is the net marketing spend and remaining budget at this date?">Check spend and budget</button>
+      </div>
+    </div>
+    <form class="chat-form" id="chat-form">
+      <label class="sr-only" for="chat-question">Ask about this snapshot</label>
+      <input id="chat-question" name="message" maxlength="2000" placeholder="Ask about this snapshot" required>
+      <button type="submit">Ask</button>
+      <p id="chat-status" role="status"></p>
+    </form>
+  {% else %}
+    <div class="copilot-body"><p>Enable a model to chat. Start Ollama with <code>qwen3:1.7b</code> available, or set <code>GEMINI_API_KEY</code>, then restart the app.</p></div>
+  {% endif %}
+</dialog>

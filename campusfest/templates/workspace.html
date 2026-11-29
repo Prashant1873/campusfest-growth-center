@@ -1,0 +1,113 @@
+{% extends "layout.html" %}
+{% block title %}Campaigns & tasks{% endblock %}
+{% block content %}
+  <header class="page-header">
+    <div>
+      <p class="event-name">{{ snapshot.name }}</p>
+      <h1>Campaign workspace</h1>
+      <p class="page-context">Manage campaign owners, actions, spend and targets for your scenario.</p>
+    </div>
+    <a class="button-link" href="{{ url_for('performance').include_query_params(mode='scenario', as_of=snapshot.as_of) }}">Open scenario performance</a>
+  </header>
+  {% if saved %}<p class="notice success" role="status">{{ saved }}</p>{% endif %}
+  {% if error %}<p class="notice" role="alert">{{ error }}</p>{% endif %}
+
+  <nav class="workspace-sections" aria-label="Campaign workspace sections">
+    <a href="#task-board">Tasks <strong>{{ open_tasks }}</strong></a><a href="#campaign-directory">Campaign settings</a><a href="#spend">Spend</a><a href="#targets">Targets</a>
+  </nav>
+
+  <section class="panel workspace-panel" id="task-board" aria-labelledby="tasks-title">
+    <header class="panel-header workspace-header">
+      <div><h2 id="tasks-title">Action items</h2><p>{{ open_tasks }} open · {{ tasks|length }} saved</p></div>
+      <button type="button" class="secondary" data-open-copilot>Draft with copilot</button>
+    </header>
+    {% if tasks %}
+      <div class="record-list">
+        {% for task in tasks %}
+          <details class="work-record" id="task-{{ task.id }}">
+            <summary><span><strong>{{ task.title }}</strong><small>{{ task.campaign_name }} · {{ task.owner }}{% if task.due_date %} · Due {{ task.due_date }}{% endif %}</small></span><span class="state state-{{ task.status }}">{{ task_states[task.status] }}</span></summary>
+            <form class="edit-form" method="post" action="{{ url_for('update_task', task_id=task.id) }}">
+              <input name="csrf_token" value="{{ csrf }}" type="hidden">
+              <label class="field wide">Task title<input name="title" value="{{ task.title }}" maxlength="160" required></label>
+              <label class="field">Campaign<select name="campaign_id" aria-label="Campaign">{% for campaign in snapshot.campaigns|sort(attribute='name') %}<option value="{{ campaign.id }}" {% if campaign.id == task.campaign_id %}selected{% endif %}>{{ campaign.name }}</option>{% endfor %}</select></label>
+              <label class="field">Owner<input name="owner" value="{{ task.owner }}" maxlength="100" required></label>
+              <label class="field">Due date<input name="due_date" type="date" value="{{ task.due_date or '' }}"></label>
+              <label class="field">Status<select name="status" aria-label="Status">{% for key, label in task_states.items() %}<option value="{{ key }}" {% if key == task.status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+              <label class="field wide">Notes<textarea name="notes" maxlength="1000" rows="2">{{ task.notes }}</textarea></label>
+              <div class="wide"><button type="submit">Save task</button></div>
+            </form>
+          </details>
+        {% endfor %}
+      </div>
+    {% else %}<p class="empty">No tasks yet. Add one below or start with a copilot draft.</p>{% endif %}
+    <details class="work-record new-task" {% if not tasks %}open{% endif %}>
+      <summary><strong>Add task</strong></summary>
+      <form class="edit-form" method="post" action="{{ url_for('add_task') }}">
+        <input name="csrf_token" value="{{ csrf }}" type="hidden">
+        <input name="request_key" value="{{ new_key() }}" type="hidden">
+        <label class="field wide">Task title<input name="title" maxlength="160" required></label>
+        <label class="field">Campaign<select name="campaign_id" aria-label="Campaign" required><option value="">Choose a campaign</option>{% for campaign in snapshot.campaigns|sort(attribute='name') %}<option value="{{ campaign.id }}">{{ campaign.name }}</option>{% endfor %}</select></label>
+        <label class="field">Owner<input name="owner" maxlength="100" required></label>
+        <label class="field">Due date<input name="due_date" type="date"></label>
+        <label class="field wide">Notes<textarea name="notes" maxlength="1000" rows="2"></textarea></label>
+        <div class="wide"><button type="submit">Create task</button></div>
+      </form>
+    </details>
+  </section>
+
+  <section class="panel workspace-panel" id="campaign-directory" aria-labelledby="directory-title">
+    <header class="panel-header"><h2 id="directory-title">Campaign settings</h2><p>Check planned dates and change the owner, status, or budget allocation.</p></header>
+    <div class="record-list">
+      {% for campaign in snapshot.campaigns|sort(attribute='name') %}
+        <details class="work-record" id="campaign-{{ campaign.id }}">
+          <summary><span><strong>{{ campaign.name }}</strong><small>{{ campaign.owner }} · {{ campaign.planned_start|display_day }} to {{ campaign.planned_end|display_day }}</small></span><span class="state state-{{ campaign.status }}">{{ campaign_states[campaign.status] }}</span></summary>
+          <form class="edit-form" method="post" action="{{ url_for('update_campaign', campaign_id=campaign.id) }}">
+            <input name="csrf_token" value="{{ csrf }}" type="hidden">
+            <label class="field">Owner<input name="owner" value="{{ campaign.owner }}" maxlength="100" required></label>
+            <label class="field">Status<select name="status" aria-label="Status">{% for key, label in campaign_states.items() %}<option value="{{ key }}" {% if key == campaign.status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+            <label class="field">Planned allocation (₹)<input name="allocation_inr" type="number" min="0" max="1000000000" value="{{ campaign.allocation_inr if campaign.allocation_inr is not none else '' }}"></label>
+            <div class="field"><span>Net spend at final snapshot</span><strong>{{ campaign.activity.net_spend|money }}</strong></div>
+            <div class="inline-actions wide"><button type="submit">Save campaign</button><a href="{{ url_for('performance').include_query_params(mode='scenario', campaign_id=campaign.id) }}">View campaign metrics</a></div>
+          </form>
+        </details>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="analysis-grid workspace-changes">
+    <section class="panel" id="spend" aria-labelledby="spend-title">
+      <header class="panel-header"><h2 id="spend-title">Post a spend adjustment</h2><p>Enter a negative amount for a credit. Changes apply from the posting date.</p></header>
+      <form class="edit-form" method="post" action="{{ url_for('add_spend') }}">
+        <input name="csrf_token" value="{{ csrf }}" type="hidden"><input name="request_key" value="{{ new_key() }}" type="hidden">
+        <label class="field wide">Campaign<select name="campaign_id" aria-label="Campaign" required><option value="">Choose a campaign</option>{% for campaign in snapshot.campaigns|sort(attribute='name') %}<option value="{{ campaign.id }}">{{ campaign.name }}</option>{% endfor %}</select></label>
+        <label class="field">Posting date<input name="activity_date" type="date" min="{{ snapshot.history_start }}" max="{{ snapshot.history_end }}" value="{{ snapshot.as_of }}" required></label>
+        <label class="field">Amount (₹)<input name="marketing_spend_inr" type="number" min="-1000000000" max="1000000000" required></label>
+        <label class="field wide">Reason<input name="note" maxlength="1000"></label>
+        <div class="wide"><button type="submit">Post spend</button></div>
+      </form>
+      {% if spend_history %}
+        <ul class="ledger" aria-label="Scenario spend history">
+          {% for entry in spend_history %}<li><span><strong>{{ entry.campaign_name }}</strong><small>{{ entry.activity_date }}{% if entry.note %} · {{ entry.note }}{% endif %}</small></span><strong>{{ entry.marketing_spend_inr|money }}</strong></li>{% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+
+    <section class="panel" id="targets" aria-labelledby="target-edit-title">
+      <header class="panel-header"><h2 id="target-edit-title">Revise event targets</h2><p>Targets and budget are versioned by effective date.</p></header>
+      <form class="edit-form" method="post" action="{{ url_for('change_targets') }}">
+        <input name="csrf_token" value="{{ csrf }}" type="hidden"><input name="request_key" value="{{ new_key() }}" type="hidden">
+        <label class="field wide">Effective date<input name="effective_date" type="date" min="{{ snapshot.history_start }}" max="{{ snapshot.history_end }}" value="{{ snapshot.as_of }}" required></label>
+        <label class="field">Identified people goal<input name="identified_external_people_goal" type="number" min="0" max="1000000000" value="{{ snapshot.target.identified_people if snapshot.target else '' }}" required></label>
+        <label class="field">Registration goal<input name="registration_goal" type="number" min="0" max="1000000000" value="{{ snapshot.target.registrants if snapshot.target else '' }}" required></label>
+        <label class="field">Visitor goal<input name="unique_external_visitors_goal" type="number" min="0" max="1000000000" value="{{ snapshot.target.visitors if snapshot.target else '' }}" required></label>
+        <label class="field">Budget (₹)<input name="marketing_budget_inr" type="number" min="0" max="1000000000" value="{{ snapshot.target.budget if snapshot.target else '' }}" required></label>
+        <div class="wide"><button type="submit">Save targets</button></div>
+      </form>
+      {% if target_history %}
+        <ul class="ledger" aria-label="Scenario target history">
+          {% for entry in target_history %}<li><span><strong>{{ entry.effective_date|display_day }}</strong><small>{{ entry.unique_external_visitors_goal|number }} visitor goal</small></span><strong>{{ entry.marketing_budget_inr|money }}</strong></li>{% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

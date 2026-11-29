@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · CampusFest Growth Center</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('theme', path='theme.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='performance.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='workspace.css') }}">
+  <script defer src="{{ url_for('static', path='copilot.js') }}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <aside class="rail" aria-label="CampusFest workspace">
+    <a class="brand" href="{{ url_for('performance') }}">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span><strong>CampusFest</strong><small>Growth Center</small></span>
+    </a>
+    <nav class="rail-nav" aria-label="Workspace pages">
+      {% set on_performance = request.url.path == url_for('performance').path %}
+      <a href="{{ url_for('performance').include_query_params(mode=snapshot.mode, as_of=snapshot.as_of) }}" {% if on_performance %}class="current" aria-current="page"{% endif %}><span class="nav-icon nav-overview" aria-hidden="true"></span>Performance</a>
+      <a href="{{ url_for('workspace') }}" {% if not on_performance %}class="current" aria-current="page"{% endif %}><span class="nav-icon nav-campaigns" aria-hidden="true"></span>Campaigns &amp; tasks</a>
+      <button class="rail-action" type="button" data-open-copilot><span class="nav-icon nav-acquisition" aria-hidden="true"></span>Ask copilot</button>
+    </nav>
+    <div class="rail-context">
+      <span>Festival window</span>
+      <strong>{{ snapshot.event_start.day }}–{{ snapshot.event_end|display_day }}</strong>
+      <small>{{ snapshot.timezone }}</small>
+    </div>
+  </aside>
+  <main class="page" id="content">{% block content %}{% endblock %}</main>
+  {% include "copilot.html" %}
+</body>
+</html>
