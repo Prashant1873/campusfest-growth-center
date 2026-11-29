@@ -1,0 +1,13 @@
+.git
+.pptx-build
+.pytest_cache
+.render-deploy
+.venv
+.env
+.env.*
+data
+submission
+**/__pycache__
+**/Sponsor Dataset.xlsx
+*.pdf
+*.zip
